@@ -51,19 +51,6 @@
   }
   #cartoon.zoom { max-width: none; max-height: none; cursor: zoom-out; }
   #cartoon:not(.zoom) { cursor: zoom-in; }
-  main { position: relative; }
-  #tags { padding: 3px 8px; font-size: 13px; width: 230px; max-width: 100%; }
-  #q { min-width: 90px; }
-  #results {
-    position: absolute; top: 8px; left: 8px; right: 8px; max-height: calc(100% - 16px); overflow: auto; z-index: 3;
-    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px;
-    box-shadow: 0 6px 24px rgba(0,0,0,.25); display: flex; flex-direction: column; gap: 6px;
-  }
-  #results[hidden] { display: none; }
-  #results h2 { font-size: 13px; margin: 0; color: var(--muted); }
-  #results button { text-align: left; }
-  #results button small { color: var(--muted); margin-left: 8px; }
-  #results a { color: var(--accent); padding: 6px 0; }
   #grid {
     display: none; flex: 1; overflow: auto; padding: 14px;
     grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; align-content: start;
@@ -106,23 +93,21 @@
     body { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
     header {
       display: grid; grid-template-columns: 1fr 1fr; align-content: start;
-      gap: 4px; padding: 5px 6px; width: 172px; overflow-y: auto;
+      gap: 5px; padding: 6px; width: 172px; overflow-y: auto;
       border-bottom: 0; border-right: 1px solid var(--line);
     }
     header h1, .spacer, footer .keys { display: none; }
-    header button, header select, header input { padding: 4px; font-size: 12.5px; min-width: 0; width: 100%; }
+    header button, header select, header input { padding: 6px 4px; font-size: 13px; min-width: 0; width: 100%; }
     #prev { order: 1; } #next { order: 2; } #first { order: 3; } #last { order: 4; }
     #random { order: 5; } #fav { order: 6; } #year { order: 7; } #month { order: 8; }
-    #pick { order: 9; grid-column: 1 / 3; } #q { order: 10; grid-column: 1 / 3; }
-    #gridBtn { order: 11; } #favsBtn { order: 12; }
-    header #tags { width: 100%; }
+    #pick { order: 9; grid-column: 1 / 3; } #gridBtn { order: 10; } #favsBtn { order: 11; }
     main { min-height: 0; min-width: 0; }
     #stage { padding: 4px; }
     /* The script moves the date heading and the credit into the side strip here. */
     header #caption { order: 0; grid-column: 1 / 3; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 1px; margin: 0 0 2px; font-size: 12px; }
     header #dateLabel { font-size: 14px; line-height: 1.2; }
     header #status:empty { display: none; }
-    header footer { order: 13; grid-column: 1 / 3; display: block; border: 0; background: none; padding: 4px 0 0; font-size: 10.5px; line-height: 1.3; }
+    header footer { order: 12; grid-column: 1 / 3; display: block; border: 0; background: none; padding: 4px 0 0; font-size: 10.5px; line-height: 1.3; }
     #grid { padding: 8px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
     aside { position: fixed; right: 0; top: 0; bottom: 0; z-index: 2; }
   }
@@ -139,7 +124,6 @@
   <select id="year" title="Year"></select>
   <select id="month" title="Month"></select>
   <input id="pick" type="date" title="Jump to a date">
-  <input id="q" type="search" placeholder="Search" title="Search your tags or the official archive" autocomplete="off">
   <span class="spacer"></span>
   <button id="fav" title="Favorite (F)">☆ Favorite</button>
   <button id="gridBtn" title="Month grid (G)">Month</button>
@@ -151,12 +135,10 @@
       <span id="dateLabel"></span>
       <span id="status"></span>
       <a id="orig" target="_blank" rel="noopener">open original</a>
-      <input id="tags" type="text" placeholder="Your tags for this cartoon" title="Your own words, saved in this browser and searchable" autocomplete="off">
     </div>
     <div id="frame"><img id="cartoon" alt="Dr Fun cartoon"></div>
   </section>
   <section id="grid"></section>
-  <div id="results" hidden></div>
   <aside>
     <h2>Favorites</h2>
     <ul id="favList"></ul>
@@ -202,7 +184,6 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
   };
   let favs = store.get('drfun.favs', []);
-  const tags = store.get('drfun.tags', {});      // date -> the viewer's own words
   const missing = new Set(store.get('drfun.missing', []));
   const known = new Set();
 
@@ -251,7 +232,6 @@
     $('dateLabel').textContent = pretty(iso);
     $('status').textContent = '';
     $('orig').href = urlFor(iso);
-    $('tags').value = tags[iso] || '';
     $('pick').value = iso;
     $('year').value = iso.slice(0, 4);
     fillMonths();
@@ -403,53 +383,6 @@
     touchX = null;
     if (Math.abs(dx) > 60) (dx < 0 ? next : prev)();
   }, { passive: true });
-
-  // ---- search: the viewer's own tags, plus a hand-off to a web search of the official archive ----
-  $('tags').oninput = () => {
-    const v = $('tags').value.trim();
-    if (v) tags[current] = v; else delete tags[current];
-    store.set('drfun.tags', tags);
-  };
-  const archiveSearch = q => 'https://www.google.com/search?q=' + encodeURIComponent('site:ibiblio.org/Dave ' + q);
-  function renderResults() {
-    const q = $('q').value.trim(), box = $('results');
-    box.textContent = '';
-    box.hidden = !q;
-    if (!q) return;
-    const words = q.toLowerCase().split(/\s+/);
-    const hits = Object.entries(tags)
-      .filter(([, t]) => words.every(w => t.toLowerCase().includes(w))).sort();
-    const h = document.createElement('h2');
-    h.textContent = hits.length ? 'Your tagged cartoons' : 'None of your tags match.';
-    box.append(h);
-    hits.forEach(([iso, t]) => {
-      const b = document.createElement('button');
-      b.textContent = iso;
-      const note = document.createElement('small');
-      note.textContent = t;
-      b.append(note);
-      b.onclick = () => { closeResults(); setGrid(false); go(iso); };
-      box.append(b);
-    });
-    const a = document.createElement('a');
-    a.id = 'archiveLink';
-    a.target = '_blank'; a.rel = 'noopener';
-    a.href = archiveSearch(q);
-    a.textContent = `Search the official archive for "${q}" ↗`;
-    box.append(a);
-  }
-  function closeResults() { $('results').hidden = true; $('q').blur(); }
-  $('q').oninput = $('q').onfocus = renderResults;
-  $('q').addEventListener('keydown', e => {
-    if (e.key === 'Escape') { $('q').value = ''; closeResults(); }
-    else if (e.key === 'Enter') {
-      const first = $('results').querySelector('button') || $('archiveLink');
-      if (first) first.click();
-    }
-  });
-  document.addEventListener('click', e => {
-    if (!$('results').hidden && !e.target.closest('#results, #q')) $('results').hidden = true;
-  });
 
   // Sideways on a phone, the date heading and the credit live in the side strip so the cartoon gets the whole height.
   const sideways = matchMedia('(orientation: landscape) and (max-height: 500px)');

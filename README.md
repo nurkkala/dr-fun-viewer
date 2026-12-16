@@ -15,10 +15,4 @@ Open `index.html`, or the GitHub Pages address for this repository.
 - `R` random, `F` favorite, `L` favorites list, `G` month grid, `Z` zoom
 - `Home` and `End`: first and last cartoon
 
-## Search
-
-The search box looks through tags you have typed yourself for each cartoon, and
-offers a link that runs a web search limited to the official archive. The
-cartoons' captions are not stored here.
-
-Favorites, tags, and the last cartoon viewed are kept in the browser's local storage.
+Favorites and the last cartoon viewed are kept in the browser's local storage.
