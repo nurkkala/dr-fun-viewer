@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dr Fun Viewer</title>
+<style>
+  :root {
+    --bg: #f4f1ea; --panel: #fffdf8; --ink: #22201c; --muted: #6f6a60;
+    --line: #d9d3c5; --accent: #b3401f; --accent-ink: #fff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #191816; --panel: #23211e; --ink: #ece8df; --muted: #a09a8d;
+      --line: #3a3732; --accent: #e2714d; --accent-ink: #1a1512;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex; flex-direction: column;
+  }
+  header {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  h1 { font-size: 17px; margin: 0 8px 0 0; letter-spacing: .02em; }
+  button, select, input {
+    font: inherit; color: var(--ink); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px;
+  }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button:disabled { opacity: .4; cursor: default; }
+  .spacer { flex: 1; }
+  main { flex: 1; min-height: 0; display: flex; }
+  #stage {
+    flex: 1; min-width: 0; display: flex; flex-direction: column;
+    align-items: center; padding: 12px; overflow: auto;
+  }
+  #caption { display: flex; gap: 12px; align-items: baseline; margin-bottom: 10px; flex-wrap: wrap; justify-content: center; }
+  #dateLabel { font-size: 18px; font-weight: 600; }
+  #status { color: var(--muted); min-height: 1.4em; }
+  #frame { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; width: 100%; }
+  #cartoon {
+    max-width: 100%; max-height: 100%; background: #fff;
+    border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 4px 18px rgba(0,0,0,.18);
+  }
+  #cartoon.zoom { max-width: none; max-height: none; cursor: zoom-out; }
+  #cartoon:not(.zoom) { cursor: zoom-in; }
+  #grid {
+    display: none; flex: 1; overflow: auto; padding: 14px;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; align-content: start;
+  }
+  body.grid #grid { display: grid; }
+  body.grid #stage { display: none; }
+  .tile {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px; cursor: pointer; text-align: center;
+  }
+  .tile:hover { border-color: var(--accent); }
+  .tile img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #fff; border-radius: 4px; }
+  .tile span { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; }
+  aside {
+    width: 230px; border-left: 1px solid var(--line); background: var(--panel);
+    padding: 12px; overflow: auto; display: none;
+  }
+  body.favs aside { display: block; }
+  aside h2 { font-size: 14px; margin: 0 0 8px; }
+  aside ul { list-style: none; margin: 0; padding: 0; }
+  aside li { display: flex; gap: 6px; margin-bottom: 4px; }
+  aside li button:first-child { flex: 1; text-align: left; }
+  .empty { color: var(--muted); font-size: 13px; }
+  footer {
+    padding: 7px 12px; border-top: 1px solid var(--line); background: var(--panel);
+    color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 6px 18px;
+  }
+  footer a, #caption a { color: var(--accent); }
+  kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font: 12px ui-monospace, monospace; }
+  @media (max-width: 700px) { aside { position: fixed; right: 0; top: 0; bottom: 0; z-index: 2; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Dr Fun Viewer</h1>
+  <button id="first" title="First cartoon (Home)">⏮</button>
+  <button id="prev" title="Previous (←)">◀ Prev</button>
+  <button id="next" title="Next (→)">Next ▶</button>
+  <button id="last" title="Last cartoon (End)">⏭</button>
+  <button id="random" title="Random (R)">🎲 Random</button>
+  <select id="year" title="Year"></select>
+  <select id="month" title="Month"></select>
+  <input id="pick" type="date" title="Jump to a date">
+  <span class="spacer"></span>
+  <button id="fav" title="Favorite (F)">☆ Favorite</button>
+  <button id="gridBtn" title="Month grid (G)">▦ Month</button>
+  <button id="favsBtn" title="Show favorites (L)">★ List</button>
+</header>
+<main>
+  <section id="stage">
+    <div id="caption">
+      <span id="dateLabel"></span>
+      <span id="status"></span>
+      <a id="orig" target="_blank" rel="noopener">open original</a>
+    </div>
+    <div id="frame"><img id="cartoon" alt="Dr Fun cartoon"></div>
+  </section>
+  <section id="grid"></section>
+  <aside>
+    <h2>Favorites</h2>
+    <ul id="favList"></ul>
+  </aside>
+</main>
+<footer>
+  <span>Dr Fun is © David Farley. This page stores no cartoons; each image loads from the address the
+    <a href="https://www.ibiblio.org/Dave/" target="_blank" rel="noopener">official archive</a> uses.</span>
+  <span><kbd>←</kbd> <kbd>→</kbd> browse · <kbd>R</kbd> random · <kbd>F</kbd> favorite · <kbd>G</kbd> month grid ·
+    <kbd>L</kbd> favorites · <kbd>Z</kbd> zoom · <kbd>Home</kbd> <kbd>End</kbd></span>
+</footer>
+
+<script>
+(() => {
+  const BASE = 'https://nerocam.com/DrFun/Dave/Dr-Fun/';
+  const FIRST = '1993-09-24', LAST = '2006-06-09';
+  const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const MAX_SKIP = 400;            // weekdays to scan across a break before giving up
+  const $ = id => document.getElementById(id);
+
+  // ---- dates (all UTC, ISO yyyy-mm-dd strings) ----
+  const toDate = iso => new Date(iso + 'T00:00:00Z');
+  const toIso = d => d.toISOString().slice(0, 10);
+  const clamp = iso => iso < FIRST ? FIRST : iso > LAST ? LAST : iso;
+  const isWeekday = iso => { const w = toDate(iso).getUTCDay(); return w > 0 && w < 6; };
+  const step = (iso, dir) => {
+    const d = toDate(iso);
+    do { d.setUTCDate(d.getUTCDate() + dir); } while (d.getUTCDay() % 6 === 0);
+    return toIso(d);
+  };
+  const pretty = iso => toDate(iso).toLocaleDateString('en-US',
+    { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+  // Two-digit years through 1999, four-digit from 2000: df9708/df970805.jpg, df200601/df20060109.jpg
+  const urlFor = iso => {
+    const [y, m, d] = iso.split('-');
+    const yy = +y < 2000 ? y.slice(2) : y;
+    return `${BASE}df${yy}${m}/df${yy}${m}${d}.jpg`;
+  };
+
+  // ---- storage (optional) ----
+  const store = {
+    get(k, fallback) { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+  };
+  let favs = store.get('drfun.favs', []);
+  const missing = new Set(store.get('drfun.missing', []));
+  const known = new Set();
+
+  const probe = iso => new Promise(resolve => {
+    if (known.has(iso)) return resolve(true);
+    if (missing.has(iso)) return resolve(false);
+    const im = new Image();
+    im.onload = () => { known.add(iso); resolve(true); };
+    im.onerror = () => {
+      if (navigator.onLine !== false) { missing.add(iso); store.set('drfun.missing', [...missing]); }
+      resolve(false);
+    };
+    im.src = urlFor(iso);
+  });
+
+  // ---- state ----
+  let current = null, token = 0;
+
+  async function go(iso, dir = 1) {
+    const my = ++token;
+    iso = clamp(iso);
+    if (!isWeekday(iso)) iso = clamp(step(iso, dir));
+    $('status').textContent = 'loading…';
+    let tries = 0;
+    while (!(await probe(iso))) {
+      if (my !== token) return;
+      const nxt = step(iso, dir);
+      if (nxt < FIRST || nxt > LAST || ++tries > MAX_SKIP) {
+        if (dir === 1 && tries <= MAX_SKIP && current === null) return go(LAST, -1);
+        $('status').textContent = tries > MAX_SKIP
+          ? 'No cartoon found nearby. Check your connection.' : 'No more cartoons in that direction.';
+        return;
+      }
+      iso = nxt;
+      $('status').textContent = `no cartoon that day, trying ${iso}…`;
+    }
+    if (my !== token) return;
+    show(iso);
+  }
+
+  function show(iso) {
+    current = iso;
+    $('cartoon').classList.remove('zoom');
+    $('cartoon').src = urlFor(iso);
+    $('cartoon').alt = 'Dr Fun cartoon for ' + pretty(iso);
+    $('dateLabel').textContent = pretty(iso);
+    $('status').textContent = '';
+    $('orig').href = urlFor(iso);
+    $('pick').value = iso;
+    $('year').value = iso.slice(0, 4);
+    fillMonths();
+    $('month').value = iso.slice(5, 7);
+    $('prev').disabled = $('first').disabled = iso <= FIRST;
+    $('next').disabled = $('last').disabled = iso >= LAST;
+    document.title = `Dr Fun · ${iso}`;
+    store.set('drfun.last', iso);
+    if (location.hash.slice(1) !== iso) history.replaceState(null, '', '#' + iso);
+    renderFav();
+    if (document.body.classList.contains('grid')) renderGrid();
+    // warm the neighbors so arrow keys feel instant
+    const n = step(iso, 1), p = step(iso, -1);
+    if (n <= LAST) probe(n);
+    if (p >= FIRST) probe(p);
+  }
+
+  // ---- selectors ----
+  function fillYears() {
+    for (let y = 1993; y <= 2006; y++) $('year').add(new Option(y, y));
+  }
+  function fillMonths() {
+    const y = $('year').value, sel = $('month'), keep = sel.value;
+    sel.length = 0;
+    MONTHS.forEach((name, i) => {
+      const mm = String(i + 1).padStart(2, '0');
+      if (`${y}-${mm}-31` >= FIRST && `${y}-${mm}-01` <= LAST) sel.add(new Option(name, mm));
+    });
+    if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+  }
+  const jumpToMonth = () => {
+    go(`${$('year').value}-${$('month').value}-01`, 1);
+  };
+
+  // ---- month grid ----
+  let gridMonth = '';
+  function renderGrid() {
+    const ym = current.slice(0, 7);
+    if (ym === gridMonth) return;
+    gridMonth = ym;
+    const grid = $('grid');
+    grid.textContent = '';
+    for (let d = 1; d <= 31; d++) {
+      const iso = `${ym}-${String(d).padStart(2, '0')}`;
+      if (toIso(toDate(iso)) !== iso || !isWeekday(iso) || iso < FIRST || iso > LAST || missing.has(iso)) continue;
+      const tile = document.createElement('div');
+      tile.className = 'tile';
+      const img = new Image();
+      img.loading = 'lazy';
+      img.alt = 'Dr Fun cartoon for ' + pretty(iso);
+      img.onerror = () => tile.remove();
+      img.onload = () => known.add(iso);
+      img.src = urlFor(iso);
+      const label = document.createElement('span');
+      label.textContent = pretty(iso).replace(/, \d{4}$/, '');
+      tile.append(img, label);
+      tile.onclick = () => { setGrid(false); go(iso); };
+      grid.append(tile);
+    }
+  }
+  function setGrid(on) {
+    document.body.classList.toggle('grid', on);
+    $('gridBtn').classList.toggle('on', on);
+    if (on) renderGrid();
+  }
+
+  // ---- favorites ----
+  function renderFav() {
+    const on = favs.includes(current);
+    $('fav').textContent = on ? '★ Favorited' : '☆ Favorite';
+    $('fav').classList.toggle('on', on);
+    const list = $('favList');
+    list.textContent = '';
+    if (!favs.length) {
+      const li = document.createElement('li');
+      li.className = 'empty';
+      li.textContent = 'None yet. Press F on a cartoon you like.';
+      list.append(li);
+    }
+    [...favs].sort().forEach(iso => {
+      const li = document.createElement('li');
+      const open = document.createElement('button');
+      open.textContent = iso;
+      open.onclick = () => { setGrid(false); go(iso); };
+      const del = document.createElement('button');
+      del.textContent = '✕';
+      del.title = 'Remove';
+      del.onclick = () => { favs = favs.filter(f => f !== iso); store.set('drfun.favs', favs); renderFav(); };
+      li.append(open, del);
+      list.append(li);
+    });
+  }
+  function toggleFav() {
+    if (!current) return;
+    favs = favs.includes(current) ? favs.filter(f => f !== current) : [...favs, current];
+    store.set('drfun.favs', favs);
+    renderFav();
+  }
+  function toggleFavList() {
+    const on = document.body.classList.toggle('favs');
+    $('favsBtn').classList.toggle('on', on);
+  }
+
+  function randomDate() {
+    const a = toDate(FIRST).getTime(), b = toDate(LAST).getTime();
+    return toIso(new Date(a + Math.random() * (b - a)));
+  }
+
+  // ---- wiring ----
+  const prev = () => current > FIRST && go(step(current, -1), -1);
+  const next = () => current < LAST && go(step(current, 1), 1);
+  $('prev').onclick = prev;
+  $('next').onclick = next;
+  $('first').onclick = () => go(FIRST, 1);
+  $('last').onclick = () => go(LAST, -1);
+  $('random').onclick = () => { setGrid(false); go(randomDate(), Math.random() < .5 ? 1 : -1); };
+  $('year').onchange = () => { fillMonths(); jumpToMonth(); };
+  $('month').onchange = jumpToMonth;
+  $('pick').min = FIRST; $('pick').max = LAST;
+  $('pick').onchange = e => e.target.value && go(e.target.value, 1);
+  $('fav').onclick = toggleFav;
+  $('gridBtn').onclick = () => setGrid(!document.body.classList.contains('grid'));
+  $('favsBtn').onclick = toggleFavList;
+  $('cartoon').onclick = e => e.target.classList.toggle('zoom');
+  $('cartoon').onerror = () => { $('status').textContent = 'This image did not load.'; };
+
+  document.addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT)$/.test(e.target.tagName)) return;
+    const k = e.key.toLowerCase();
+    if (k === 'arrowleft') prev();
+    else if (k === 'arrowright') next();
+    else if (k === 'home') go(FIRST, 1);
+    else if (k === 'end') go(LAST, -1);
+    else if (k === 'r') $('random').click();
+    else if (k === 'f') toggleFav();
+    else if (k === 'g') $('gridBtn').click();
+    else if (k === 'l') toggleFavList();
+    else if (k === 'z') $('cartoon').classList.toggle('zoom');
+    else return;
+    e.preventDefault();
+  });
+
+  // swipe on touch screens
+  let touchX = null;
+  $('stage').addEventListener('touchstart', e => { touchX = e.changedTouches[0].clientX; }, { passive: true });
+  $('stage').addEventListener('touchend', e => {
+    if (touchX === null || $('cartoon').classList.contains('zoom')) return;
+    const dx = e.changedTouches[0].clientX - touchX;
+    touchX = null;
+    if (Math.abs(dx) > 60) (dx < 0 ? next : prev)();
+  }, { passive: true });
+
+  const fromHash = () => /^#\d{4}-\d{2}-\d{2}$/.test(location.hash) ? location.hash.slice(1) : null;
+  window.addEventListener('hashchange', () => { const h = fromHash(); if (h && h !== current) go(h, 1); });
+
+  fillYears();
+  go(fromHash() || store.get('drfun.last', null) || FIRST, 1);
+})();
+</script>
+</body>
+</html>
